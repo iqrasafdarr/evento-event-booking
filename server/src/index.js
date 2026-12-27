@@ -1,4 +1,5 @@
 import express from "express";
+import { Server } from "socket.io"; // live updates
 import { client, db } from "./db.js";
 import { authRoutes } from "./auth.js";
 import { statusRoutes } from "./status.js";
@@ -13,6 +14,14 @@ import { AppError } from "./util.js";
 const app = express();
 app.use(express.json()); // read JSON request bodies
 app.use(blockOperators); // must run before every route
+// after a successful booking or cancel, tell every open browser
+let io;
+app.use("/api/bookings", (req, res, next) => {
+  res.on("finish", () => {
+    if (req.method === "POST" && res.statusCode < 300) io.emit("seats-changed");
+  });
+  next();
+});
 app.use("/api", authRoutes); // register, login, me
 app.use("/api", eventRoutes);
 app.use("/api", bookingRoutes);
@@ -37,4 +46,5 @@ app.use((err, req, res, next) => {
 
 await client.connect();
 await db.collection("users").createIndex({ email: 1 }, { unique: true }); // one account per email
-app.listen(3000, () => console.log("API on http://localhost:3000"));
+const server = app.listen(3000, () => console.log("API on http://localhost:3000"));
+io = new Server(server); // Socket.IO shares the same port

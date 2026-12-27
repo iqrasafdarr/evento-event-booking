@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { api } from '../api'
+import { io } from 'socket.io-client'
 
 const rows = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H']
 const seatsPerRow = 10
@@ -15,7 +16,20 @@ export default function SeatSelection() {
 
   useEffect(() => {
     api(`/events/${id}`).then(setEvent).catch((e) => setError(e.message))
-    api(`/events/${id}/seats`).then((d) => setTaken(d.taken)).catch((e) => setError(e.message))
+    const loadSeats = () =>
+      api(`/events/${id}/seats`)
+        .then((d) => {
+          setTaken(d.taken)
+          // drop a seat I had selected if someone else just booked it
+          setSelected((mine) => mine.filter((s) => !d.taken.includes(s)))
+        })
+        .catch((e) => setError(e.message))
+    loadSeats()
+
+    const socket = io() // open a live connection to the server
+    socket.on('seats-changed', loadSeats) // someone booked or cancelled
+    socket.on('connect', loadSeats) // catch up after a reconnect
+    return () => socket.disconnect() // close it when leaving the page
   }, [id])
   const [selected, setSelected] = useState([])
 
